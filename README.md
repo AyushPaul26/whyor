@@ -191,10 +191,13 @@ generation times.
 ## In CI
 
 ```sh
-whyor check ./...    # generated files are up to date
+whyor check ./...    # generated files are up to date and not orphaned
 whyor unused ./...   # no provider is declared for nothing
 go test ./...
 ```
+
+`check` reports owned orphaned outputs in matching packages when an injector
+is removed. Delete those files explicitly; `gen` and `check` never delete them.
 
 ## Examples
 

@@ -38,6 +38,26 @@ func readOutput(path string) ([]byte, error) {
 	return data, nil
 }
 
+// hasOrphanHeader detects only regular outputs owned by whyor. It never
+// treats an unrelated file or a symlink as an orphan owned by the generator.
+func hasOrphanHeader(path string) (bool, error) {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect orphan output %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return false, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, fmt.Errorf("read orphan output %s: %w", path, err)
+	}
+	return bytes.HasPrefix(data, []byte(generatedHeader+"\n")), nil
+}
+
 // write replaces the output after checking again that whyor owns it.
 func (o outputFile) write() error {
 	if _, err := readOutput(o.path); err != nil {

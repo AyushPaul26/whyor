@@ -36,13 +36,14 @@ watch loop, is not covered by those normal exit-code guarantees.
   platform-specific injector variants remains an open gate, not an implied
   supported feature.
 
-## Obsolete outputs: proposed explicit/manual policy
+## Obsolete outputs: report and remove manually
 
 Do not automatically delete files when an injector disappears. Users remove
 obsolete generated files explicitly and run compilation and tests together
-with `whyor check`. A passing freshness check alone does not prove that no
-orphaned outputs remain. Automatic deletion is not required for v1 provided
-this limitation remains documented and covered by regression tests.
+with `whyor check`, which reports owned orphan outputs in matching packages.
+A passing check alone does not detect files outside the selected packages or
+unloaded build variants. Automatic deletion is not required for v1 provided
+these limits remain documented and covered by regression tests.
 
 ## Evidence and remaining gates
 

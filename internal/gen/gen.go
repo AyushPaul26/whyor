@@ -24,13 +24,14 @@ const (
 
 // Run loads the packages matching patterns (with the "whyor" build tag) and
 // generates their injectors. It returns the files that are new or changed;
-// they are written to disk only if write is true.
+// they are written to disk only if write is true. In check mode it also
+// reports owned orphan outputs without modifying them.
 func Run(dir string, patterns []string, write bool) ([]string, error) {
-	outputs, err := plan(loadFast, dir, patterns)
+	outputs, err := plan(loadFast, dir, patterns, !write)
 	if err != nil {
 		// Export data lacks exact columns and some source diagnostics. A full
 		// source load decides whether this is an error, and reports it precisely.
-		outputs, err = plan(load, dir, patterns)
+		outputs, err = plan(load, dir, patterns, !write)
 	}
 	if err != nil {
 		return nil, err
@@ -52,31 +53,48 @@ func Run(dir string, patterns []string, write bool) ([]string, error) {
 }
 
 // plan returns the outputs that differ from disk, without writing them.
-func plan(loader loader, dir string, patterns []string) ([]outputFile, error) {
+// checkOrphans also includes report-only entries for owned orphan outputs.
+func plan(loader loader, dir string, patterns []string, checkOrphans bool) ([]outputFile, error) {
 	pkgs, decls, err := loader(dir, patterns)
 	if err != nil {
 		return nil, err
 	}
 	var outputs []outputFile
 	for _, pkg := range pkgs {
-		src, err := generate(pkg, decls, options{})
+		output, err := planPackage(pkg, decls, checkOrphans)
 		if err != nil {
 			return nil, err
 		}
-		if src == nil {
-			continue
+		if output != nil {
+			outputs = append(outputs, *output)
 		}
-		out := filepath.Join(filepath.Dir(pkg.Fset.Position(pkg.Syntax[0].Pos()).Filename), genFile)
-		old, err := readOutput(out)
-		if err != nil {
-			return nil, err
-		}
-		if bytes.Equal(old, src) {
-			continue
-		}
-		outputs = append(outputs, outputFile{path: out, source: src})
 	}
 	return outputs, nil
+}
+
+// planPackage checks one matching package's output or orphan, if requested.
+func planPackage(pkg *packages.Package, decls map[token.Pos]varDecl, checkOrphans bool) (*outputFile, error) {
+	src, err := generate(pkg, decls, options{})
+	if err != nil {
+		return nil, err
+	}
+	if len(pkg.Syntax) == 0 || (src == nil && !checkOrphans) {
+		return nil, nil
+	}
+	out := filepath.Join(filepath.Dir(pkg.Fset.Position(pkg.Syntax[0].Pos()).Filename), genFile)
+	if src == nil {
+		owned, err := hasOrphanHeader(out)
+		if err != nil || !owned {
+			return nil, err
+		}
+		// This entry is only produced in check mode and must never be written.
+		return &outputFile{path: out}, nil
+	}
+	old, err := readOutput(out)
+	if err != nil || bytes.Equal(old, src) {
+		return nil, err
+	}
+	return &outputFile{path: out, source: src}, nil
 }
 
 // Show returns the matching injectors' dependency graphs as tree, mermaid, dot or JSON.

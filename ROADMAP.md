@@ -29,7 +29,7 @@ the test evidence behind these statements.
 ## Before a v1.0
 
 - Define supported custom build tags and platform-specific injector behavior.
-- Decide how obsolete generated outputs are detected and removed safely.
+- Validate orphan output detection across build variants; keep removal explicit.
 - Complete validation of imported sets and helpers declared only in tagged files.
 - Document deterministic output boundaries.
 - Specify the compatibility policy for public declarations and graph JSON.

@@ -112,7 +112,7 @@ func TestGenerationValidatesAllPackagesBeforeWriting(t *testing.T) {
 	}
 }
 
-func TestRemovingInjectorDoesNotDeleteOrReportOrphanOutput(t *testing.T) {
+func TestRemovingInjectorReportsButDoesNotDeleteOrphanOutput(t *testing.T) {
 	dir, err := os.MkdirTemp("testdata", "orphan-")
 	if err != nil {
 		t.Fatal(err)
@@ -143,12 +143,54 @@ func TestRemovingInjectorDoesNotDeleteOrReportOrphanOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, write := range []bool{false, true} {
-		if paths, err := Run("../..", patterns, write); err != nil || len(paths) != 0 {
+		paths, err := Run("../..", patterns, write)
+		if err != nil || (write && len(paths) != 0) || (!write && (len(paths) != 1 ||
+			filepath.Base(paths[0]) != genFile || filepath.Base(filepath.Dir(paths[0])) != filepath.Base(dir))) {
 			t.Fatalf("write=%v: paths=%v, error=%v", write, paths, err)
 		}
 		after, err := os.ReadFile(filepath.Join(dir, genFile))
 		if err != nil || !bytes.Equal(before, after) {
 			t.Fatalf("orphan output was changed: %v", err)
+		}
+	}
+}
+
+func TestCheckOrphanOutputOwnershipAndScope(t *testing.T) {
+	pattern, dir := fixture(t, map[string]string{
+		"a/app.go":     "package a\n",
+		"a/" + genFile: generatedHeader + "\npackage a\n",
+		"b/app.go":     "package b\n",
+		"b/" + genFile: "package b\n",
+		"c/app.go":     "package c\n",
+		"c/" + genFile: generatedHeader + " not owned\npackage c\n",
+		"d/app.go":     "package d\n",
+		"e/app.go":     "package e\n",
+		"e/" + genFile: generatedHeader + "\npackage e\n",
+	})
+	for _, tc := range []struct {
+		pattern  string
+		wantDirs []string
+	}{
+		{pattern + "/...", []string{"a", "e"}},
+		{pattern + "/a", []string{"a"}},
+		{pattern + "/b", nil},
+		{pattern + "/c", nil},
+		{pattern + "/d", nil},
+	} {
+		paths, err := Run("../..", []string{tc.pattern}, false)
+		if err != nil || len(paths) != len(tc.wantDirs) {
+			t.Fatalf("pattern=%s: paths=%v, error=%v", tc.pattern, paths, err)
+		}
+		for i, path := range paths {
+			if filepath.Base(path) != genFile || filepath.Base(filepath.Dir(path)) != tc.wantDirs[i] {
+				t.Fatalf("pattern=%s: unexpected output %s", tc.pattern, path)
+			}
+		}
+	}
+	for _, name := range []string{"a", "e"} {
+		data, err := os.ReadFile(filepath.Join(dir, name, genFile))
+		if err != nil || string(data) != generatedHeader+"\npackage "+name+"\n" {
+			t.Fatalf("check changed orphan %s: %s %v", name, data, err)
 		}
 	}
 }

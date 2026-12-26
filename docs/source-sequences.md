@@ -25,7 +25,7 @@ sequenceDiagram
     participant Output as outputFile / readOutput
     User->>CLI: whyor gen ./...
     CLI->>Run: Run(".", patterns, true)
-    Run->>Load: plan(loadFast, dir, patterns)
+    Run->>Load: plan(loadFast, dir, patterns, !write)
     Load->>Go: packages.Load with -tags=whyor
     Go-->>Load: typed packages and ASTs
     Load->>Load: Visit packages, check errors, indexVars
